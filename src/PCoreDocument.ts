@@ -12,6 +12,8 @@ export class PCoreDocument implements vscode.CustomDocument {
   private _uri: vscode.Uri
   private _json: string = ""
   private _parsed?: { json: string, result: ParseResult }
+  /** The JSON form currently shown in the editor. */
+  form: DataForm = DataForm.Decompressed
 
   private constructor(uri: vscode.Uri) {
     this._uri = uri
@@ -24,7 +26,11 @@ export class PCoreDocument implements vscode.CustomDocument {
    */
   static async create(uri: vscode.Uri, options: { validate?: boolean } = {}): Promise<PCoreDocument> {
     const document = new PCoreDocument(uri)
-    document.json = await PCoreDocument.load(uri, options.validate ?? true)
+    const validate = options.validate ?? true
+    document.json = await PCoreDocument.load(uri, validate)
+    if (!validate) {
+      document.form = DataForm.Compressed
+    }
     return document
   }
 
