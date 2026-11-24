@@ -67,12 +67,7 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
       if (message.type === "update") {
         document.json = message.text
         this.sendInspectorDataToWebview(document)
-        this._onDidChangeCustomDocument.fire({
-          document,
-          undo: () => {},
-          redo: () => {},
-          label: "JSON updated"
-        })
+        this.fireEdit(document, "JSON updated")
       }
       else if (message.type === "editorWebviewReady") {
         // Also sent when a hidden editor becomes visible again and its webview was recreated.
@@ -95,8 +90,8 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     const targetExt = PCoreDocument.extensionOf(uri)
 
     if (!PCoreDocument.allowedExtensions.includes(targetExt)) {
-      vscode.window.showErrorMessage("Saving is only allowed as .pcore2 or .json files.")
-      return
+      // VS Code reports a thrown error itself ("Failed to save ...")
+      throw new Error("Saving is only allowed as .pcore2 or .json files.")
     }
 
     if (targetExt === ".json") {
@@ -150,39 +145,43 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     document.form = targetForm
     document.json = json
     this.sendContentToWebview(document)
+    // The content changed: saving a .json file writes the other form
+    this.fireEdit(document, "View toggled")
   }
 
+  private fireEdit(document: PCoreDocument, label: string) {
+    this._onDidChangeCustomDocument.fire({
+      document,
+      undo: () => {},
+      redo: () => {},
+      label
+    })
+  }
+
+  // Errors are thrown and not shown here: VS Code reports a failed save itself ("Failed to save ...").
   private async saveAsJson(document: PCoreDocument, uri: vscode.Uri = document.uri, isBackup: boolean = false): Promise<void> {
-    try {
-      const encoded = new TextEncoder().encode(document.json)
-      await vscode.workspace.fs.writeFile(uri, encoded)
-      if (document.uri !== uri && !isBackup) {
-        document.uri = uri
-      }
-      if (!isBackup) {
-        vscode.window.showInformationMessage("File was saved successfully as JSON.")
-      }
-    } catch (error) {
-      if (!isBackup) {
-        vscode.window.showErrorMessage(`JSON not valid: ${error}`)
-      }
-      throw error
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(document.json))
+    if (isBackup) {
+      return
     }
+    if (document.uri !== uri) {
+      document.uri = uri
+    }
+    vscode.window.showInformationMessage("File was saved successfully as JSON.")
   }
 
   private async saveAsPcore(document: PCoreDocument, uri: vscode.Uri = document.uri): Promise<void> {
+    let dataPb: DataPb
     try {
-      const dataPb = Converter.convertFromJson(document.json)
-      const binary = DataPb.toBinary(dataPb)
-      await vscode.workspace.fs.writeFile(uri, binary)
-      if (document.uri !== uri) {
-        document.uri = uri
-      }
-      vscode.window.showInformationMessage("File was saved successfully as pcore2.")
+      dataPb = Converter.convertFromJson(document.json)
     } catch (error) {
-      vscode.window.showErrorMessage(`The content is not valid pcore data: ${PCoreDocument.messageOf(error)}`)
-      throw error
+      throw new Error(`The content is not valid pcore data: ${PCoreDocument.messageOf(error)}`)
     }
+    await vscode.workspace.fs.writeFile(uri, DataPb.toBinary(dataPb))
+    if (document.uri !== uri) {
+      document.uri = uri
+    }
+    vscode.window.showInformationMessage("File was saved successfully as pcore2.")
   }
 
   private sendContentToWebview(document: PCoreDocument) {

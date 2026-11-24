@@ -9,14 +9,7 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [
-    "onCommand:pcoreEditor.openPcoreFile",
-    "onCommand:pcoreEditor.doSomethingWithOpenFile",
-    "onCommand:pcoreEditor.contextOpenPcore",
-    "onCustomEditor:pcoreEditor.editor",
-    "workspaceContains:**/*.pcore2",
-    "onView:pcoreExplorer"
-  ],
+  "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
@@ -25,8 +18,8 @@
         "title": "Open pcore2 file"
       },
       {
-        "command": "pcoreEditor.doSomethingWithOpenFile",
-        "title": "Do something with pcore file",
+        "command": "pcoreEditor.toggleCompression",
+        "title": "Toggle compressed/decompressed view",
         "icon": "$(arrow-swap)"
       },
       {
@@ -39,8 +32,12 @@
         "viewType": "pcoreEditor.editor",
         "displayName": "pcore editor",
         "selector": [
-          { "filenamePattern": "*.pcore2" },
-          { "filenamePattern": "*.pcore.json" }
+          {
+            "filenamePattern": "*.pcore2"
+          },
+          {
+            "filenamePattern": "*.pcore.json"
+          }
         ],
         "priority": "default"
       }
@@ -55,7 +52,7 @@
       ],
       "editor/title": [
         {
-          "command": "pcoreEditor.doSomethingWithOpenFile",
+          "command": "pcoreEditor.toggleCompression",
           "group": "navigation",
           "when": "resourceExtname == .pcore2 || resourceExtname == .json"
         }
@@ -82,7 +79,7 @@
     "viewsWelcome": [
       {
         "view": "pcoreExplorer",
-        "contents": "Get started with the pcore editor!\n\n[Open a pcore2 or pcore json file](command:pcoreEditor.openPcoreFile)\n\n[More about pcore](command:pcoreEditor.showWelcomeWebview)"
+        "contents": "Get started with the pcore editor!\n\n[Open a pcore2 or pcore json file](command:pcoreEditor.openPcoreFile)"
       }
     ]
   },
@@ -118,8 +115,6 @@
   },
   "dependencies": {
     "@preventicus/pcore": "github:preventicus/pcore_ts#v2.1.0",
-    "glob": "^11.0.3",
-    "monaco-editor": "^0.52.2",
-    "rimraf": "^6.0.1"
+    "monaco-editor": "^0.52.2"
   }
 }

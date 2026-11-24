@@ -26,7 +26,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Register editor toolbar button command
   context.subscriptions.push(
-    vscode.commands.registerCommand("pcoreEditor.doSomethingWithOpenFile", () => {
+    vscode.commands.registerCommand("pcoreEditor.toggleCompression", () => {
       provider.toggleCompressionView()
     })
   )
