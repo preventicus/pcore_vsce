@@ -1,7 +1,6 @@
 import * as vscode from "vscode"
-import { Converter, DataForm, DataPb } from "@preventicus/pcore/"
-import { PCoreDocument } from "./PCoreDocument"
-import { Inspector } from "@preventicus/pcore"
+import { Converter, DataForm, DataPb, Inspector } from "@preventicus/pcore"
+import { PCoreDocument, ParseResult } from "./PCoreDocument"
 
 export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDocument> {
   public static readonly viewType = "pcoreEditor.editor"
@@ -16,10 +15,28 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
 
   async openCustomDocument(uri: vscode.Uri, _openContext: { backupId?: string }, _token: vscode.CancellationToken): Promise<PCoreDocument> {
     try {
-      return PCoreDocument.create(uri)
+      return await PCoreDocument.create(uri)
     } catch (error) {
-      vscode.window.showErrorMessage(`${error}`)
-      throw error
+      if (PCoreDocument.extensionOf(uri) !== ".pcore2") {
+        vscode.window.showErrorMessage(PCoreDocument.messageOf(error))
+        throw error
+      }
+      // The validation rejected the file: offer to show the undecoded protobuf data to inspect or repair it.
+      const openRaw = "Open without validation"
+      const choice = await vscode.window.showErrorMessage(
+        PCoreDocument.messageOf(error),
+        { modal: true, detail: "The file can be opened without validation. It is then shown as compressed protobuf JSON." },
+        openRaw
+      )
+      if (choice !== openRaw) {
+        throw error
+      }
+      try {
+        return await PCoreDocument.create(uri, { validate: false })
+      } catch (rawError) {
+        vscode.window.showErrorMessage(PCoreDocument.messageOf(rawError))
+        throw rawError
+      }
     }
   }
 
@@ -33,7 +50,7 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     webviewPanel.webview.onDidReceiveMessage(message => {
       if (message.type === "update") {
         document.json = message.text
-        this.sendInspectorDataToWebview(document.dataPb)
+        this.sendInspectorDataToWebview(document.parse())
         this._onDidChangeCustomDocument.fire({
           document,
           undo: () => {},
@@ -42,8 +59,8 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
         })
       }
       else if (message.type === "editorWebviewReady") {
-        if (this.currentDocument?.dataPb) {
-          this.sendInspectorDataToWebview(this.currentDocument.dataPb)
+        if (this.currentDocument) {
+          this.sendInspectorDataToWebview(this.currentDocument.parse())
         }
       }
     })
@@ -54,37 +71,36 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     if (ext === ".json") {
       await this.saveAsJson(document)
     }
-    if (ext === ".pcore" || ext === ".pcore2") {
+    if (ext === ".pcore2") {
       await this.saveAsPcore(document)
     }
   }
 
   async saveCustomDocumentAs(document: PCoreDocument, uri: vscode.Uri): Promise<void> {
-    const extTarged = uri.path.slice(uri.path.lastIndexOf(".")).toLowerCase()
+    const targetExt = PCoreDocument.extensionOf(uri)
 
-    if (!PCoreDocument.allowedExtensions.includes(extTarged)) {
-      vscode.window.showErrorMessage("Saving is only allowed as .pcore or .json files.")
+    if (!PCoreDocument.allowedExtensions.includes(targetExt)) {
+      vscode.window.showErrorMessage("Saving is only allowed as .pcore2 or .json files.")
       return
     }
 
-    if (extTarged === ".json") {
+    if (targetExt === ".json") {
       await this.saveAsJson(document, uri)
     }
-    if (extTarged === ".pcore" || extTarged === ".pcore2") {
+    if (targetExt === ".pcore2") {
       await this.saveAsPcore(document, uri)
     }
   }
 
   async revertCustomDocument(document: PCoreDocument): Promise<void> {
     try {
-      const binary = await vscode.workspace.fs.readFile(document.uri)
-      const dataPb = DataPb.fromBinary(binary)
-      document.json = Converter.convertToJson(dataPb, DataForm.Decompressed, 2)
+      document.json = await PCoreDocument.load(document.uri)
+      this.currentForm = DataForm.Decompressed
       this.setHtml(document.json)
-      this.sendInspectorDataToWebview(document.dataPb)
+      this.sendInspectorDataToWebview(document.parse())
       vscode.window.showInformationMessage("Changes reverted to file content.")
     } catch (error) {
-      vscode.window.showErrorMessage(`Failed to revert document: ${error}`)
+      vscode.window.showErrorMessage(`Failed to revert document: ${PCoreDocument.messageOf(error)}`)
     }
   }
 
@@ -103,14 +119,21 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     }
 
     const document = this.currentDocument as PCoreDocument
-    const dataPb = document.dataPb
-    if (!dataPb) {
-      vscode.window.showErrorMessage("No valid DataPb loaded.")
+    const parsed = document.parse()
+    if (!parsed.dataPb) {
+      vscode.window.showErrorMessage(`Cannot toggle the view, the content is not valid pcore data: ${parsed.error}`)
       return
     }
 
-    this.currentForm = this.currentForm === DataForm.Compressed ? DataForm.Decompressed : DataForm.Compressed
-    const json = Converter.convertToJson(dataPb, this.currentForm, 2)
+    const targetForm = this.currentForm === DataForm.Compressed ? DataForm.Decompressed : DataForm.Compressed
+    let json: string
+    try {
+      json = Converter.convertToJson(parsed.dataPb, targetForm, 2)
+    } catch (error) {
+      vscode.window.showErrorMessage(`Cannot toggle the view: ${PCoreDocument.messageOf(error)}`)
+      return
+    }
+    this.currentForm = targetForm
     document.json = json
     this.setHtml(json)
   }
@@ -143,20 +166,22 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
       }
       vscode.window.showInformationMessage("File was saved successfully as pcore.")
     } catch (error) {
-      vscode.window.showErrorMessage(`JSON not valide: ${error}`)
+      vscode.window.showErrorMessage(`The content is not valid pcore data: ${PCoreDocument.messageOf(error)}`)
       throw error
     }
   }
 
-  private sendInspectorDataToWebview(dataPb?: DataPb) {
+  private sendInspectorDataToWebview(parsed: ParseResult) {
     if (!this.webviewPanel) {
       return
     }
 
+    const dataPb = parsed.dataPb
     if (dataPb === undefined) {
       this.webviewPanel.webview.postMessage({
         command: "updateInspectorData",
-        data: null
+        data: null,
+        error: parsed.error
       })
       return
     }
@@ -215,6 +240,8 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
           .monaco-editor .my-overlay-widget span {
               margin-right: 15px;
               white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
               font-size: 11px;
           }
         </style>
@@ -273,7 +300,9 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
             if (message.command === 'updateInspectorData') {
               const data = message.data;
               if (!data) {
-                document.getElementById('firstTimestamp').textContent = 'Not a valid PCore file';
+                const errorText = message.error ? 'Not valid pcore data: ' + message.error : 'Not valid pcore data';
+                document.getElementById('firstTimestamp').textContent = errorText;
+                document.getElementById('firstTimestamp').title = errorText;
                 document.getElementById('lastTimestamp').textContent = '';
                 document.getElementById('numberOfElements').textContent = '';
                 document.getElementById('numberOfSections').textContent = '';
@@ -289,6 +318,7 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
                     + \`\${pad(date.getHours())}:\${pad(date.getMinutes())}:\${pad(date.getSeconds())}.\${padMs(date.getMilliseconds())}\`;
               };
 
+              document.getElementById('firstTimestamp').title = '';
               document.getElementById('firstTimestamp').textContent =
                 \`Start Date: \${formatDateTime(data.firstTimeStamp)}\`;
               document.getElementById('lastTimestamp').textContent =

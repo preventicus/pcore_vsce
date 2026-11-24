@@ -14,7 +14,6 @@
     "onCommand:pcoreEditor.doSomethingWithOpenFile",
     "onCommand:pcoreEditor.contextOpenPcore",
     "onCustomEditor:pcoreEditor.editor",
-    "workspaceContains:**/*.pcore",
     "workspaceContains:**/*.pcore2",
     "onView:pcoreExplorer"
   ],
@@ -23,7 +22,7 @@
     "commands": [
       {
         "command": "pcoreEditor.openPcoreFile",
-        "title": "Open pcore file"
+        "title": "Open pcore2 file"
       },
       {
         "command": "pcoreEditor.doSomethingWithOpenFile",
@@ -40,7 +39,6 @@
         "viewType": "pcoreEditor.editor",
         "displayName": "pcore editor",
         "selector": [
-          { "filenamePattern": "*.pcore" },
           { "filenamePattern": "*.pcore2" },
           { "filenamePattern": "*.pcore.json" }
         ],
@@ -52,14 +50,14 @@
         {
           "command": "pcoreEditor.contextOpenPcore",
           "group": "navigation",
-          "when": "resourceExtname == .pcore || resourceExtname == .json || resourceExtname == .pcore2"
+          "when": "resourceExtname == .pcore2 || resourceExtname == .json"
         }
       ],
       "editor/title": [
         {
           "command": "pcoreEditor.doSomethingWithOpenFile",
           "group": "navigation",
-          "when": "resourceExtname == .pcore || resourceExtname == .json || resourceExtname == .pcore2"
+          "when": "resourceExtname == .pcore2 || resourceExtname == .json"
         }
       ]
     },
@@ -84,7 +82,7 @@
     "viewsWelcome": [
       {
         "view": "pcoreExplorer",
-        "contents": "Get started with the pcore editor!\n\n[Open a pcore or pcore json file](command:pcoreEditor.openPcoreFile)\n\n[More about pcore](command:pcoreEditor.showWelcomeWebview)"
+        "contents": "Get started with the pcore editor!\n\n[Open a pcore2 or pcore json file](command:pcoreEditor.openPcoreFile)\n\n[More about pcore](command:pcoreEditor.showWelcomeWebview)"
       }
     ]
   },
@@ -119,7 +117,7 @@
     "typescript-eslint": "^8.34.1"
   },
   "dependencies": {
-    "@preventicus/pcore": "git+https://github.com/preventicus/pcore_ts.git#FOR-888",
+    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.1.0",
     "glob": "^11.0.3",
     "monaco-editor": "^0.52.2",
     "rimraf": "^6.0.1"

@@ -15,7 +15,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("pcoreEditor.openPcoreFile", async() => {
       const files = await vscode.window.showOpenDialog({
-        filters: { "pcore files": ["pcore", "json", "pcore2"] },
+        filters: { "pcore2 and pcore json files": ["pcore2", "json"] },
         canSelectMany: false
       })
       if (files && files[0]) {
