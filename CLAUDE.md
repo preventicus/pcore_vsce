@@ -36,14 +36,24 @@ Three files in `src/`:
 - `extension.ts` registers the custom editor (`pcoreEditor.editor`) and three commands. `pcoreEditor.doSomethingWithOpenFile` (editor title-bar button) calls `provider.toggleCompressionView()`.
 - `PCoreDocument.ts` is the `vscode.CustomDocument`. Its single source of truth is the JSON string `json`. `PCoreDocument.load()` reads a file: `.json` as text, `.pcore2` decoded and validated (local files via `PcoreFile.readPcoreBinary(fsPath)`, which also rejects unsafe 64-bit integers; other URI schemes via `DataPb.fromBinary` + `Inspector.validateCompressed`, because the library has no public bytes-based reader) and shown as `DataForm.Decompressed`. With `validate: false` it shows the raw `DataPb.toJsonString` instead (used when the user chooses "Open without validation"). `parse()` runs `Converter.convertFromJson` and caches the result per JSON string; it returns `{ dataPb }` or `{ error }` (the library's message). An error is the normal state while the user is mid-edit.
 - `PCoreEditorProvider.ts` implements `CustomEditorProvider`:
-  - **Webview**: `setHtml()` renders a full HTML page with an inline Monaco editor **loaded from the jsDelivr CDN (monaco 0.45.0)**. The `monaco-editor` npm dependency is not used at runtime. The JSON is injected into a JS template literal (only `<`/`>` are escaped). Every `setHtml()` call rebuilds the whole webview.
-  - **Message protocol**: webview → extension `{type: "update", text}` on every edit and `{type: "editorWebviewReady"}` once Monaco loads; extension → webview `{command: "updateInspectorData", data}` with header stats (first/last timestamp, element/section counts, mean sample rate) computed via `Inspector` from `@preventicus/pcore`. `data: null` plus `error` means invalid pcore JSON.
+  - **Webview**: `getHtml()` returns a fixed HTML page with an inline Monaco editor **loaded from the jsDelivr CDN (monaco 0.45.0)**. The `monaco-editor` npm dependency is not used at runtime. The HTML never contains the document content: setting identical HTML does not reload a webview, so content changes must go through `setContent` messages. Webviews are not retained while hidden; on reshow they reload and send `editorWebviewReady` again, and the extension resends the current `document.json`.
+  - **State per editor**: `panels` maps each `PCoreDocument` to its `WebviewPanel`; `activeDocument` follows `onDidChangeViewState` and is the target of the toggle command. The shown JSON form is `document.form`.
+  - **Message protocol**: webview → extension `{type: "update", text}` on every user edit (suppressed while a `setContent` is applied) and `{type: "editorWebviewReady"}` once Monaco loads; extension → webview `{command: "setContent", text}` and `{command: "updateInspectorData", data}` with header stats (first/last timestamp, element/section counts, mean sample rate) computed via `Inspector` from `@preventicus/pcore`. `data: null` plus `error` means invalid pcore JSON.
   - **Save**: the target extension decides the format. `.json` writes the JSON text as-is; `.pcore2` goes through `Converter.convertFromJson` → `DataPb.toBinary`. Save-as changes `document.uri`. `backupCustomDocument` always writes JSON (`isBackup=true` suppresses notifications).
   - **Compression toggle** switches between `DataForm.Decompressed` and `DataForm.Compressed`, overwriting `document.json` with the re-serialized form.
 
 pcore_ts 2.1.0 facts that matter here: every `Converter` call validates and throws `InvalidDataException` / `WrongValueException` (catch them, use `error.message`; class names are mangled in the minified production bundle). `DataForm.Compressed` is protobuf JSON, so compressed JSON written by 2.0.0 (with `oneofKind`) can no longer be read. Saving sets `metadata.pcoreVersion` to 2.1.0.
 
 Behaviors to keep in mind when changing the provider:
-- The provider keeps one `webviewPanel` / `currentDocument` (the most recently resolved editor). The toggle command and inspector updates go to that editor, not necessarily the focused one.
-- Edit events fire with no-op `undo`/`redo`, so VS Code undo does not work at the document level (Monaco's own undo works inside the webview).
+- Edit events fire with no-op `undo`/`redo`, so VS Code undo does not work at the document level. Monaco's own undo works inside the webview but is lost when the webview reloads.
 - `openCustomDocument` ignores `openContext.backupId`, so hot-exit backups are written but never restored.
+
+## Testing the UI
+
+The webview cannot be reached by `@vscode/test-electron` tests. To drive the real UI, start a separate VS Code instance with the extension and a debug port, then use the Chrome DevTools Protocol on `127.0.0.1:9222` (blocked by the Bash sandbox; needs to run outside it):
+
+```bash
+"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --extensionDevelopmentPath=$PWD --remote-debugging-port=9222 --user-data-dir="$TMPDIR/vsc-pcore-test" --disable-extensions
+```
+
+The workbench is a `page` target; each open pcore editor is an `iframe` target (`vscode-webview://…/index.html`) whose inner `iframe` holds Monaco (`contentWindow.monaco`). Set `"window.dialogStyle": "custom"` in that instance's user settings so modal dialogs are DOM elements instead of native macOS dialogs. After `npm run compile`, run "Developer: Reload Window" in the instance to load the new bundle.
