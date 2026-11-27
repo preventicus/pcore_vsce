@@ -2,6 +2,7 @@
   "name": "preventicus",
   "displayName": "pcoreEditor",
   "description": "A editor to open, manipulate and save pcore files",
+  "icon": "media/icon.png",
   "version": "1.0.0",
   "engines": {
     "vscode": "^1.101.0"
@@ -29,7 +30,10 @@
       {
         "command": "pcoreEditor.toggleCompression",
         "title": "Toggle compressed/decompressed pcore JSON",
-        "icon": "$(arrow-swap)",
+        "icon": {
+          "light": "media/toggle-compression-light.svg",
+          "dark": "media/toggle-compression-dark.svg"
+        },
         "category": "pcore"
       },
       {
@@ -81,7 +85,7 @@
         {
           "id": "pcore-view-container",
           "title": "pcore editor",
-          "icon": "$(heart)"
+          "icon": "media/icon-activitybar.svg"
         }
       ]
     },
@@ -90,7 +94,7 @@
         {
           "id": "pcoreExplorer",
           "name": "pcore files",
-          "icon": "$(heart)"
+          "icon": "media/icon-activitybar.svg"
         }
       ]
     },
