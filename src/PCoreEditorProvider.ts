@@ -46,10 +46,13 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     this.panels.set(document, webviewPanel)
     this.activeDocument = document
 
-    webviewPanel.webview.options = { enableScripts: true }
+    webviewPanel.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "dist", "monaco")]
+    }
     // The content is not part of the HTML but sent as a message, so that the HTML stays the same and
     // VS Code does not reload the webview, and so that the JSON needs no escaping.
-    webviewPanel.webview.html = this.getHtml()
+    webviewPanel.webview.html = this.getHtml(webviewPanel.webview)
 
     webviewPanel.onDidChangeViewState(event => {
       if (event.webviewPanel.active) {
@@ -226,10 +229,26 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
     } })
   }
 
-  private getHtml(): string {
+  /**
+   * Returns the webview page. Monaco is loaded from dist/monaco (copied there by esbuild.js) and follows the
+   * VS Code color theme and editor font.
+   */
+  private getHtml(webview: vscode.Webview): string {
+    const monacoBase = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "dist", "monaco")).toString()
+    const nonce = crypto.randomUUID().replace(/-/g, "")
+    const csp = [
+      "default-src 'none'",
+      `style-src ${webview.cspSource} 'unsafe-inline'`,
+      `font-src ${webview.cspSource}`,
+      `img-src ${webview.cspSource} data:`,
+      `script-src 'nonce-${nonce}' ${webview.cspSource}`,
+      `connect-src ${webview.cspSource}`,
+      "worker-src blob:"
+    ].join("; ")
     return `
       <html>
       <head>
+        <meta http-equiv="Content-Security-Policy" content="${csp}">
         <style>
           html, body, #editor-container {
             margin: 0;
@@ -250,7 +269,7 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
             display: flex;
             align-items: center;
             padding: 0 10px;
-            font-family: sans-serif;
+            font-family: var(--vscode-font-family);
             font-size: 13px;
             border-bottom: 1px solid var(--vscode-editorGroup-border);
             z-index: 10;
@@ -270,12 +289,41 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
               text-overflow: ellipsis;
           }
         </style>
-        <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+        <script nonce="${nonce}">
+          const monacoBase = ${JSON.stringify(monacoBase)};
+          // A worker cannot load scripts from the webview resource URLs (importScripts fails), so the worker
+          // scripts are fetched here and the worker is started from a blob that contains them. The JSON worker
+          // module is defined in the same blob, so the worker does not need to load it.
+          const workerUrl = Promise.all(['vs/base/worker/workerMain.js', 'vs/language/json/jsonWorker.js'].map(
+            path => fetch(monacoBase + '/' + path).then(response => {
+              if (!response.ok) {
+                throw new Error(path + ': ' + response.status);
+              }
+              return response.text();
+            })
+          )).then(scripts => {
+            const source = 'self.MonacoEnvironment = { baseUrl: ' + JSON.stringify(monacoBase + '/') + ' };\\n'
+              + scripts.join('\\n');
+            return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+          }).catch(error => {
+            // Monaco then runs the worker code in the main thread
+            console.error('Cannot load the Monaco worker scripts', error);
+            return undefined;
+          });
+          // Set before the editor is created
+          let monacoWorkerUrl;
+          window.MonacoEnvironment = {
+            getWorkerUrl: function() {
+              return monacoWorkerUrl;
+            }
+          };
+        </script>
+        <script nonce="${nonce}" src="${monacoBase}/vs/loader.js"></script>
       </head>
       <body>
         <div id="editor-container"></div>
 
-        <script>
+        <script nonce="${nonce}">
           const vscode = acquireVsCodeApi();
           let editor;
           let infoWidget;
@@ -294,15 +342,54 @@ export class PCoreEditorProvider implements vscode.CustomEditorProvider<PCoreDoc
             applyingContent = false;
           }
 
-          require.config({ paths: { 'vs': 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' }});
-          require(['vs/editor/editor.main'], function() {
+          // Builds a Monaco theme from the colors of the current VS Code theme.
+          // VS Code marks the theme kind with a class on the body and sets its colors as CSS variables.
+          function defineVsCodeTheme() {
+            const classes = document.body.classList;
+            const base = classes.contains('vscode-high-contrast-light') ? 'hc-light'
+              : classes.contains('vscode-high-contrast') ? 'hc-black'
+              : classes.contains('vscode-light') ? 'vs'
+              : 'vs-dark';
+            const style = getComputedStyle(document.documentElement);
+            const colors = {};
+            const colorVariables = {
+              'editor.background': '--vscode-editor-background',
+              'editor.foreground': '--vscode-editor-foreground',
+              'editorLineNumber.foreground': '--vscode-editorLineNumber-foreground',
+              'editor.lineHighlightBackground': '--vscode-editor-lineHighlightBackground',
+              'editor.selectionBackground': '--vscode-editor-selectionBackground'
+            };
+            for (const [key, variable] of Object.entries(colorVariables)) {
+              const value = style.getPropertyValue(variable).trim();
+              // Monaco only accepts hex colors
+              if (value.startsWith('#')) {
+                colors[key] = value;
+              }
+            }
+            monaco.editor.defineTheme('vscode', { base, inherit: true, rules: [], colors });
+          }
+
+          require.config({ paths: { 'vs': monacoBase + '/vs' }});
+          require(['vs/editor/editor.main'], async function() {
+            monacoWorkerUrl = await workerUrl;
+            defineVsCodeTheme();
+            const style = getComputedStyle(document.documentElement);
+            const fontSize = parseInt(style.getPropertyValue('--vscode-editor-font-size'), 10);
             editor = monaco.editor.create(document.getElementById('editor-container'), {
               value: '',
               language: 'json',
-              theme: 'vs-dark', // oder 'vs', 'hc-black'
+              theme: 'vscode',
+              fontFamily: style.getPropertyValue('--vscode-editor-font-family').trim() || undefined,
+              fontSize: Number.isNaN(fontSize) ? undefined : fontSize,
               automaticLayout: true,
               padding: { top: 30 }
             });
+
+            // Follow theme changes while the editor is open
+            new MutationObserver(() => {
+              defineVsCodeTheme();
+              monaco.editor.setTheme('vscode');
+            }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
             const widgetDomNode = document.createElement('div');
             widgetDomNode.className = 'my-overlay-widget';
