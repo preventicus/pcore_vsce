@@ -9,34 +9,42 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onFileSystem:pcore"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
         "command": "pcoreEditor.openPcoreFile",
-        "title": "Open pcore2 file"
+        "title": "Open pcore2 file",
+        "category": "pcore"
       },
       {
         "command": "pcoreEditor.toggleCompression",
-        "title": "Toggle compressed/decompressed view",
-        "icon": "$(arrow-swap)"
+        "title": "Toggle compressed/decompressed pcore JSON",
+        "icon": "$(arrow-swap)",
+        "category": "pcore"
       },
       {
         "command": "pcoreEditor.contextOpenPcore",
-        "title": "Open with pcore editor"
+        "title": "Open as pcore JSON",
+        "category": "pcore"
       }
     ],
     "customEditors": [
       {
-        "viewType": "pcoreEditor.editor",
-        "displayName": "pcore editor",
+        "viewType": "pcoreEditor.textRedirect",
+        "displayName": "pcore2 as JSON",
         "selector": [
           {
             "filenamePattern": "*.pcore2"
-          },
-          {
-            "filenamePattern": "*.pcore.json"
           }
         ],
         "priority": "default"
@@ -54,7 +62,17 @@
         {
           "command": "pcoreEditor.toggleCompression",
           "group": "navigation",
-          "when": "resourceExtname == .pcore2 || resourceExtname == .json"
+          "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "pcoreEditor.toggleCompression",
+          "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
+        },
+        {
+          "command": "pcoreEditor.contextOpenPcore",
+          "when": "false"
         }
       ]
     },
@@ -81,6 +99,14 @@
         "view": "pcoreExplorer",
         "contents": "Get started with the pcore editor!\n\n[Open a pcore2 or pcore json file](command:pcoreEditor.openPcoreFile)"
       }
+    ],
+    "languages": [
+      {
+        "id": "json",
+        "extensions": [
+          ".pcore2"
+        ]
+      }
     ]
   },
   "scripts": {
@@ -104,12 +130,11 @@
     "@types/vscode": "^1.101.0",
     "@typescript-eslint/eslint-plugin": "^8.34.1",
     "@typescript-eslint/parser": "^8.34.1",
-    "@vscode/test-cli": "^0.0.11",
-    "@vscode/test-electron": "^2.5.2",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
     "esbuild": "^0.25.3",
     "eslint": "^9.29.0",
     "minimatch": "^10.0.3",
-    "monaco-editor": "^0.52.2",
     "npm-run-all": "^4.1.5",
     "typescript": "5.8",
     "typescript-eslint": "^8.34.1"

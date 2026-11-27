@@ -1,6 +1,4 @@
 const esbuild = require("esbuild");
-const fs = require("node:fs");
-const path = require("node:path");
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -25,21 +23,7 @@ const esbuildProblemMatcherPlugin = {
 	},
 };
 
-/**
- * Copies the parts of the Monaco editor that the webview loads into dist/monaco, because node_modules
- * is not part of the packaged extension. Only JSON is used, so the other language services are left out.
- */
-function copyMonaco() {
-	const source = path.join(__dirname, 'node_modules', 'monaco-editor', 'min', 'vs');
-	const target = path.join(__dirname, 'dist', 'monaco', 'vs');
-	fs.rmSync(target, { recursive: true, force: true });
-	for (const part of ['loader.js', 'base', 'editor', path.join('language', 'json')]) {
-		fs.cpSync(path.join(source, part), path.join(target, part), { recursive: true });
-	}
-}
-
 async function main() {
-	copyMonaco();
 	const ctx = await esbuild.context({
 		entryPoints: [
 			'src/extension.ts'
