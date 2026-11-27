@@ -1,3 +1,133 @@
-# Pcore README
+# pcore editor for VS Code
 
-This is the ReadMe
+Opens binary `.pcore2` sensor data files as JSON in the normal VS Code text editor, and saves them back as binary
+`.pcore2` files. Decoding, encoding and validation are done by the
+[`@preventicus/pcore`](https://github.com/preventicus/pcore_ts) library.
+
+Because the files are shown as ordinary JSON text documents, everything VS Code offers for text works as usual:
+undo/redo, search and replace, folding, multiple cursors, hot exit (unsaved changes survive a restart), revert,
+reloading after external changes, your settings, themes, keyboard shortcuts and other extensions.
+
+## Features
+
+### Open .pcore2 files as JSON
+
+A double click on a `.pcore2` file opens it as JSON. You can also use the **Open** button in the pcore side bar or
+**Open as pcore JSON** in the context menu of the explorer.
+
+The file is decoded and validated first. An invalid file is not opened. VS Code shows the reason instead, and if the
+file can be decoded at all, it offers **Open without validation**. That shows the raw content, so that you can inspect
+and repair the file.
+
+### Edit and save
+
+Saving converts the JSON back and writes the binary `.pcore2` file. If the JSON is not valid pcore data, the file is
+not saved and VS Code shows the reason; the file on disk stays unchanged. Invalid pcore JSON is also marked as a problem
+while you type. JSON syntax errors are marked where they are, but the pcore validation reports no position, so its
+errors appear on the first line.
+
+A `.pcore2` file is always saved in the compressed form, whichever form the editor shows.
+
+### Compressed and decompressed JSON
+
+pcore JSON comes in two forms:
+
+- **Decompressed** (the default view): a list of all `timestamps` and, for each sensor, a list of all `values`. This is
+  the form to read and edit.
+- **Compressed**: the form in which the data is stored. The timestamps are stored as sections with a constant interval
+  and integer values as differences to the previous value. This is the protobuf JSON format of the pcore message: 64-bit integers appear as
+  strings, enum values as names, and fields with default values (e.g. `0`) are left out.
+
+The **Toggle compressed/decompressed** button in the editor title bar switches between the two forms:
+
+- For a `.pcore2` file without unsaved changes it only switches the view. The tab shows the other form and the file
+  does not become modified.
+- For a `.pcore2` file with unsaved changes and for `.json` files the text is converted. That is a normal edit: it can be
+  undone, and saving a `.json` file writes the form that is shown.
+
+### Info panel
+
+The **Show pcore info to the side** button in the editor title bar opens a panel beside the editor. A click on the
+summary line above the JSON does the same. The panel shows:
+
+- **Overview**: start, end, duration, time zone, number of elements and sections, mean sample rate
+- **Metadata**: pcore version, device name, manufacturer, device ID, firmware version
+- **Sensors**: the type of each sensor (photoplethysmograph with wavelength or color, accelerometer with axis,
+  electrocardiogram) and channel, the value type, and the number, minimum, maximum and mean of the values
+- **Sections**: start, end, duration, number of elements, interval and sample rate of each section
+
+The panel follows the active pcore file and is updated shortly after you stop typing. Times are shown in the time zone
+of the recording (`metadata.timezoneOffsetMin`), not in the time zone of your computer.
+
+### JSON files
+
+Files named `*.pcore.json` get the summary line, the validation and the toggle button automatically. Any other `.json`
+file gets them when you open it with **Open as pcore JSON** from the context menu of the explorer.
+
+### Files that are not local
+
+Files of other file systems, e.g. in remote workspaces, can be opened and saved as well.
+
+## Commands
+
+| Command | Where |
+|---|---|
+| pcore: Open pcore2 file | Button in the pcore side bar, command palette |
+| pcore: Toggle compressed/decompressed pcore JSON | Editor title bar, command palette |
+| pcore: Show pcore info to the side | Editor title bar, summary line above the JSON, command palette |
+| Open as pcore JSON | Context menu of `.pcore2` and `.json` files in the explorer |
+
+## Installation
+
+The extension is not published in the marketplace. The `.vsix` file of the current release is in the root of this
+repository. Install it with **Extensions: Install from VSIX…** in the command palette, or from a terminal:
+
+```bash
+code --install-extension preventicus-2.0.0.vsix
+```
+
+A previously installed version of this extension is replaced. Requires VS Code 1.101 or later.
+
+## Known limitations
+
+- **Save As** shows VS Code's own path input instead of the Finder or Explorer dialog. VS Code does this for all files
+  that are opened through an extension's file system.
+- When saving fails, VS Code wraps the reason in a long message of the form
+  `Failed to save '<name>': Unable to write file '<uri>' (Error: <reason>)`. The format cannot be changed.
+- Saving a file sets `metadata.pcoreVersion` to the version of the library, currently 2.1.0, also for files written
+  with an older version.
+- Only `.pcore2` (pcore generation 2) is supported. Old `.pcore` files cannot be opened.
+
+## Versioning
+
+The major version follows the pcore generation, like the `@preventicus/pcore` library: 2.x.x handles `.pcore2` files.
+Minor and patch versions count independently of the library.
+
+Version 2.0.0 contains `@preventicus/pcore` 2.1.0.
+
+## Development
+
+`@preventicus/pcore` is installed from a release tag of the `pcore_ts` repository on GitHub, so `npm install` needs
+access to that repository.
+
+```bash
+npm install
+npm run compile
+```
+
+`npm run compile` type-checks, lints and bundles the extension to `dist/extension.js`. Press F5 in VS Code to start an
+Extension Development Host with the extension.
+
+```bash
+npm test
+```
+
+`npm test` runs the tests in a VS Code instance that it downloads.
+
+```bash
+npx @vscode/vsce package
+```
+
+`npx @vscode/vsce package` builds the `.vsix` file.
+
+`CLAUDE.md` in the repository describes the architecture and how to test the user interface.
