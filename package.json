@@ -11,7 +11,8 @@
     "Other"
   ],
   "activationEvents": [
-    "onFileSystem:pcore"
+    "onFileSystem:pcore",
+    "onWebviewPanel:pcoreEditor.info"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -33,6 +34,15 @@
         "icon": {
           "light": "media/toggle-compression-light.svg",
           "dark": "media/toggle-compression-dark.svg"
+        },
+        "category": "pcore"
+      },
+      {
+        "command": "pcoreEditor.showInfo",
+        "title": "Show pcore info to the side",
+        "icon": {
+          "light": "media/show-info-light.svg",
+          "dark": "media/show-info-dark.svg"
         },
         "category": "pcore"
       },
@@ -67,11 +77,20 @@
           "command": "pcoreEditor.toggleCompression",
           "group": "navigation",
           "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
+        },
+        {
+          "command": "pcoreEditor.showInfo",
+          "group": "navigation",
+          "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
         }
       ],
       "commandPalette": [
         {
           "command": "pcoreEditor.toggleCompression",
+          "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
+        },
+        {
+          "command": "pcoreEditor.showInfo",
           "when": "resourceScheme == pcore || resourceFilename =~ /\\.pcore\\.json$/"
         },
         {

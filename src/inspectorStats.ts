@@ -24,10 +24,20 @@ export function computeInspectorStats(dataPb: DataPb): InspectorStats {
   return { firstTimeStamp, lastTimeStamp, numberOfElements, numberOfSections, meanSampleRate: meanSampleRate.toFixed(2) }
 }
 
-/** Formats a unix timestamp in milliseconds as local time `YYYY-MM-DD hh:mm:ss.SSS`. */
-export function formatDateTime(unixMs: number): string {
-  const date = new Date(unixMs)
+/**
+ * Formats a unix timestamp in milliseconds as `YYYY-MM-DD hh:mm:ss.SSS` in the time zone of the recording, given as
+ * its offset to UTC in minutes (`metadata.timezoneOffsetMin`, positive east of UTC).
+ */
+export function formatDateTime(unixMs: number, timezoneOffsetMin: number): string {
+  const date = new Date(unixMs + timezoneOffsetMin * 60_000)
   const pad = (n: number, length = 2) => n.toString().padStart(length, "0")
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `
-    + `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} `
+    + `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}`
+}
+
+/** Formats an offset to UTC in minutes as `UTC+hh:mm`. */
+export function formatTimezoneOffset(timezoneOffsetMin: number): string {
+  const absolute = Math.abs(timezoneOffsetMin)
+  const pad = (n: number) => n.toString().padStart(2, "0")
+  return `UTC${timezoneOffsetMin < 0 ? "-" : "+"}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`
 }

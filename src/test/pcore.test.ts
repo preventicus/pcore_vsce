@@ -4,7 +4,10 @@ import * as os from "os"
 import * as path from "path"
 import * as vscode from "vscode"
 import { Converter } from "@preventicus/pcore"
-import { isCompressedJson } from "../pcore"
+import { decodePcore2, isCompressedJson } from "../pcore"
+import { formatDateTime, formatTimezoneOffset } from "../inspectorStats"
+import { computePcoreInfo } from "../pcoreInfo"
+import { renderInfo } from "../PcoreInfoPanel"
 import { PcoreFileSystem } from "../PcoreFileSystem"
 
 const fixtures = path.join(__dirname, "..", "..", "src", "test", "fixtures")
@@ -85,10 +88,12 @@ suite("pcore file system", () => {
     assert.strictEqual(PcoreFileSystem.toTargetUri(savedAs).toString(), remote.with({ path: "/data/c.json" }).toString())
     assert.strictEqual(PcoreFileSystem.toTargetUri(savedAs).authority, "ssh-remote+host")
 
-    const raw = PcoreFileSystem.toPcoreUri(local, { raw: true })
-    assert.ok(PcoreFileSystem.isRaw(raw))
-    assert.ok(!PcoreFileSystem.isRaw(localPcore))
-    assert.strictEqual(PcoreFileSystem.toTargetUri(raw).toString(), local.toString())
+    assert.strictEqual(PcoreFileSystem.viewOf(localPcore), "decompressed")
+    for (const view of ["compressed", "raw"] as const) {
+      const viewUri = PcoreFileSystem.toPcoreUri(local, view)
+      assert.strictEqual(PcoreFileSystem.viewOf(viewUri), view)
+      assert.strictEqual(PcoreFileSystem.toTargetUri(viewUri).toString(), local.toString())
+    }
   })
 
   test("reads a .pcore2 file as decompressed JSON and writes it back as binary", async() => {
@@ -103,6 +108,16 @@ suite("pcore file system", () => {
     await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(changed))
     assert.notStrictEqual(fs.readFileSync(file.fsPath).toString("utf8").trimStart()[0], "{", "file is binary")
     assert.strictEqual(await read(uri), changed)
+  })
+
+  test("reads a .pcore2 file as compressed JSON and writes it back", async() => {
+    const file = copyFixture("valid.pcore2")
+    const uri = PcoreFileSystem.toPcoreUri(file, "compressed")
+    const json = await read(uri)
+    assert.ok(isCompressedJson(json))
+    const before = fs.readFileSync(file.fsPath)
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(json))
+    assert.deepStrictEqual(fs.readFileSync(file.fsPath), before)
   })
 
   test("refuses to write invalid content and leaves the file unchanged", async() => {
@@ -137,7 +152,7 @@ suite("pcore file system", () => {
     await assert.rejects(Promise.resolve(fileSystem.readFile(PcoreFileSystem.toPcoreUri(file))), /Number of unix timestamps/)
     assert.deepStrictEqual(fileSystem.readErrorOf(file)?.decodable, true)
 
-    const raw = new TextDecoder().decode(await fileSystem.readFile(PcoreFileSystem.toPcoreUri(file, { raw: true })))
+    const raw = new TextDecoder().decode(await fileSystem.readFile(PcoreFileSystem.toPcoreUri(file, "raw")))
     assert.ok(isCompressedJson(raw))
     fileSystem.dispose()
   })
@@ -147,7 +162,7 @@ suite("pcore file system", () => {
     const file = copyFixture("truncated.pcore2")
     await assert.rejects(Promise.resolve(fileSystem.readFile(PcoreFileSystem.toPcoreUri(file))), /cannot be decoded/)
     assert.deepStrictEqual(fileSystem.readErrorOf(file)?.decodable, false)
-    await assert.rejects(Promise.resolve(fileSystem.readFile(PcoreFileSystem.toPcoreUri(file, { raw: true }))), /cannot be decoded/)
+    await assert.rejects(Promise.resolve(fileSystem.readFile(PcoreFileSystem.toPcoreUri(file, "raw"))), /cannot be decoded/)
     fileSystem.dispose()
   })
 
@@ -171,21 +186,58 @@ suite("pcore file system", () => {
 suite("pcore text editor", () => {
   teardown(() => vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor"))
 
-  test("toggles between decompressed and compressed JSON as an undoable edit", async() => {
-    const editor = await vscode.window.showTextDocument(PcoreFileSystem.toPcoreUri(copyFixture("valid.pcore2")))
+  function openTabs(): string[] {
+    return vscode.window.tabGroups.all.flatMap(group => group.tabs)
+      .map(tab => tab.input instanceof vscode.TabInputText ? tab.input.uri.toString() : "")
+  }
+
+  test("switches the view of an unchanged .pcore2 file without making it dirty", async() => {
+    const file = copyFixture("valid.pcore2")
+    const editor = await vscode.window.showTextDocument(PcoreFileSystem.toPcoreUri(file))
     const original = editor.document.getText()
     assert.strictEqual(editor.document.languageId, "json")
     assert.ok(!isCompressedJson(original))
 
     await vscode.commands.executeCommand("pcoreEditor.toggleCompression")
+    const compressed = vscode.window.activeTextEditor!.document
+    assert.strictEqual(compressed.uri.toString(), PcoreFileSystem.toPcoreUri(file, "compressed").toString())
+    assert.ok(isCompressedJson(compressed.getText()))
+    assert.ok(!compressed.isDirty)
+    assert.deepStrictEqual(openTabs(), [compressed.uri.toString()], "the tab is replaced")
+
+    await vscode.commands.executeCommand("pcoreEditor.toggleCompression")
+    const decompressed = vscode.window.activeTextEditor!.document
+    assert.strictEqual(decompressed.uri.toString(), PcoreFileSystem.toPcoreUri(file).toString())
+    assert.strictEqual(decompressed.getText(), original)
+    assert.deepStrictEqual(openTabs(), [decompressed.uri.toString()])
+  })
+
+  test("converts a .pcore2 document with unsaved changes as an undoable edit", async() => {
+    const editor = await vscode.window.showTextDocument(PcoreFileSystem.toPcoreUri(copyFixture("valid.pcore2")))
+    const document = editor.document
+    await editor.edit(builder => builder.insert(document.positionAt(document.getText().length), "\n"))
+    assert.ok(document.isDirty)
+
+    await vscode.commands.executeCommand("pcoreEditor.toggleCompression")
+    assert.strictEqual(vscode.window.activeTextEditor?.document, document, "same document")
+    assert.ok(isCompressedJson(document.getText()))
+
+    await vscode.commands.executeCommand("undo")
+    assert.ok(!isCompressedJson(document.getText()))
+  })
+
+  test("converts a .pcore.json file as an undoable edit", async() => {
+    const file = copyFixture("valid.pcore2", "data.pcore.json")
+    fs.writeFileSync(file.fsPath, await read(PcoreFileSystem.toPcoreUri(copyFixture("valid.pcore2"))))
+    const editor = await vscode.window.showTextDocument(file)
+    const original = editor.document.getText()
+
+    await vscode.commands.executeCommand("pcoreEditor.toggleCompression")
     assert.ok(isCompressedJson(editor.document.getText()))
     assert.ok(editor.document.isDirty)
 
-    await vscode.commands.executeCommand("pcoreEditor.toggleCompression")
-    assert.strictEqual(editor.document.getText(), original)
-
     await vscode.commands.executeCommand("undo")
-    assert.ok(isCompressedJson(editor.document.getText()))
+    assert.strictEqual(editor.document.getText(), original)
   })
 
   test("reports invalid pcore JSON as a diagnostic", async() => {
@@ -197,5 +249,57 @@ suite("pcore text editor", () => {
       return found.length > 0 ? found : undefined
     }, "a pcore diagnostic")
     assert.match(diagnostics[0].message, /^Not valid pcore data: /)
+  })
+})
+
+suite("pcore info", () => {
+  const validDataPb = () => decodePcore2(fs.readFileSync(path.join(fixtures, "valid.pcore2")), true)
+
+  test("collects metadata, sections and sensors", () => {
+    const info = computePcoreInfo(validDataPb())
+    assert.strictEqual(info.timezoneOffsetMin, 300)
+    assert.strictEqual(info.pcoreVersion, "2.1.0")
+    assert.deepStrictEqual(info.device, { name: "deviceName", manufacturer: "deviceManufacturer", id: "A123GBH", firmwareVersion: "1.3.2" })
+    assert.strictEqual(info.durationMs, 89)
+    assert.deepStrictEqual(info.sections, [
+      { start: 1, end: 10, numberOfElements: 10, intervalMs: 1 },
+      { start: 20, end: 90, numberOfElements: 8, intervalMs: 10 }
+    ])
+    assert.deepStrictEqual(info.sensors.map(sensor => [sensor.type, sensor.details, sensor.valuesType, sensor.numberOfValues]), [
+      ["Photoplethysmograph", "wavelength 400 nm, channel 0", "int", 18],
+      ["Photoplethysmograph", "color RED, channel 0", "int", 18],
+      ["Accelerometer", "X_COORDINATE, channel 0", "int", 18],
+      ["Accelerometer", "EUCLIDEAN_DIFFERENCES_NORM, channel 0", "double", 18]
+    ])
+    assert.deepStrictEqual([info.sensors[0].min, info.sensors[0].max, info.sensors[0].mean], [-9, 9, 0])
+  })
+
+  test("formats times in the time zone of the recording", () => {
+    assert.strictEqual(formatDateTime(1, 300), "1970-01-01 05:00:00.001")
+    assert.strictEqual(formatDateTime(0, -90), "1969-12-31 22:30:00.000")
+    assert.strictEqual(formatTimezoneOffset(300), "UTC+05:00")
+    assert.strictEqual(formatTimezoneOffset(-90), "UTC-01:30")
+  })
+
+  test("escapes the texts of the file in the HTML", () => {
+    const dataPb = validDataPb()
+    dataPb.metadata!.device!.name = "<img src=x onerror=alert(1)>"
+    const html = renderInfo(computePcoreInfo(dataPb))
+    assert.ok(!html.includes("<img"))
+    assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"))
+  })
+
+  test("opens the info panel beside the editor", async() => {
+    await vscode.window.showTextDocument(PcoreFileSystem.toPcoreUri(copyFixture("valid.pcore2")))
+    await vscode.commands.executeCommand("pcoreEditor.showInfo")
+    // The panel gets its title after it is created, so the test waits for the final title.
+    const tab = await waitFor(() => vscode.window.tabGroups.all.flatMap(group => group.tabs)
+      .find(candidate => candidate.input instanceof vscode.TabInputWebview && candidate.input.viewType.endsWith("pcoreEditor.info")
+        && candidate.label === "pcore info: valid.pcore2"), "the info panel of valid.pcore2")
+    try {
+      assert.strictEqual(tab.group.viewColumn, vscode.ViewColumn.Two)
+    } finally {
+      await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(group => group.tabs))
+    }
   })
 })

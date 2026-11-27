@@ -47,14 +47,22 @@ export function decodePcore2(binary: Uint8Array, validate: boolean): DataPb {
 }
 
 /**
- * Converts the content of a .pcore2 file to the JSON text shown in the editor: decompressed JSON, or with
- * `validate: false` the raw protobuf JSON, which allows to inspect and repair a file that the validation rejects.
+ * How a .pcore2 file is shown in the editor: as decompressed or compressed JSON, or as raw protobuf JSON without
+ * validation, which allows to inspect and repair a file that the validation rejects.
  */
-export function pcore2ToJson(binary: Uint8Array, validate: boolean): string {
-  const dataPb = decodePcore2(binary, validate)
-  return validate
-    ? Converter.convertToJson(dataPb, DataForm.Decompressed, 2)
-    : DataPb.toJsonString(dataPb, { prettySpaces: 2 })
+export type Pcore2View = "decompressed" | "compressed" | "raw"
+
+/** Converts the content of a .pcore2 file to the JSON text shown in the editor, see `Pcore2View`. */
+export function pcore2ToJson(binary: Uint8Array, view: Pcore2View): string {
+  const dataPb = decodePcore2(binary, view !== "raw")
+  switch (view) {
+      case "decompressed":
+        return Converter.convertToJson(dataPb, DataForm.Decompressed, 2)
+      case "compressed":
+        return Converter.convertToJson(dataPb, DataForm.Compressed, 2)
+      case "raw":
+        return DataPb.toJsonString(dataPb, { prettySpaces: 2 })
+  }
 }
 
 /** Parses pcore JSON of either form. */

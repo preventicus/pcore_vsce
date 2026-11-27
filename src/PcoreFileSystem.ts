@@ -1,6 +1,6 @@
 import { Converter, DataPb } from "@preventicus/pcore"
 import * as vscode from "vscode"
-import { extensionOf, messageOf, pcore2ToJson, supportedExtensions } from "./pcore"
+import { extensionOf, messageOf, Pcore2View, pcore2ToJson, supportedExtensions } from "./pcore"
 
 /** Why the last read of a .pcore2 file failed, see `PcoreFileSystem.readErrorOf`. */
 export type ReadError = {
@@ -13,15 +13,14 @@ export type ReadError = {
  * Shows .pcore2 files as JSON text documents in the normal VS Code text editor.
  *
  * Every file is available under a `pcore:` URI with the same path (see `toPcoreUri`). Reading a .pcore2 file decodes
- * and validates it and returns decompressed JSON; writing converts the JSON back and writes the binary file.
+ * and validates it and returns JSON in the view the URI asks for (decompressed by default); writing accepts either
+ * form, converts it back and writes the binary file, which is always compressed.
  * .json files are passed through unchanged, so that they get the pcore features of `PcoreLanguageFeatures` too.
  * Because the documents are normal text documents, VS Code handles undo/redo, hot exit, settings and other
  * extensions itself.
  */
 export class PcoreFileSystem implements vscode.FileSystemProvider {
   static readonly scheme = "pcore"
-  /** The query of a URI that opens a .pcore2 file without validation. */
-  static readonly rawQuery = "raw"
 
   private readonly onDidChangeFileEmitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>()
   readonly onDidChangeFile = this.onDidChangeFileEmitter.event
@@ -31,15 +30,15 @@ export class PcoreFileSystem implements vscode.FileSystemProvider {
    * The `pcore:` URI of a file. The path stays the same, so that VS Code shows the file name and picks the language
    * by its extension. The scheme and authority of the file are kept in the authority as `<scheme>@<authority>`,
    * because the save-as dialog keeps the authority of a URI but drops its query; local files have no authority.
-   * `raw: true` opens a .pcore2 file without validation.
+   * The view of a .pcore2 file is kept in the query; the default view, decompressed, has no query.
    */
-  static toPcoreUri(target: vscode.Uri, options: { raw?: boolean } = {}): vscode.Uri {
+  static toPcoreUri(target: vscode.Uri, view: Pcore2View = "decompressed"): vscode.Uri {
     const local = target.scheme === "file" && target.authority === ""
     return vscode.Uri.from({
       scheme: PcoreFileSystem.scheme,
       authority: local ? "" : `${target.scheme}@${target.authority}`,
       path: target.path,
-      query: options.raw ? PcoreFileSystem.rawQuery : ""
+      query: view === "decompressed" ? "" : view
     })
   }
 
@@ -52,8 +51,9 @@ export class PcoreFileSystem implements vscode.FileSystemProvider {
     return vscode.Uri.from({ scheme: uri.authority.slice(0, separator), authority: uri.authority.slice(separator + 1), path: uri.path })
   }
 
-  static isRaw(uri: vscode.Uri): boolean {
-    return uri.query === PcoreFileSystem.rawQuery
+  /** The view of a .pcore2 file that a `pcore:` URI asks for, see `toPcoreUri`. */
+  static viewOf(uri: vscode.Uri): Pcore2View {
+    return uri.query === "compressed" || uri.query === "raw" ? uri.query : "decompressed"
   }
 
   /** Why the last read of a file failed, or `undefined` if it succeeded. */
@@ -98,7 +98,7 @@ export class PcoreFileSystem implements vscode.FileSystemProvider {
     }
     const key = target.toString()
     try {
-      const json = pcore2ToJson(content, !PcoreFileSystem.isRaw(uri))
+      const json = pcore2ToJson(content, PcoreFileSystem.viewOf(uri))
       this.readErrors.delete(key)
       return new TextEncoder().encode(json)
     } catch (error) {
@@ -109,7 +109,7 @@ export class PcoreFileSystem implements vscode.FileSystemProvider {
 
   private static canDecode(content: Uint8Array): boolean {
     try {
-      pcore2ToJson(content, false)
+      pcore2ToJson(content, "raw")
       return true
     } catch {
       return false
