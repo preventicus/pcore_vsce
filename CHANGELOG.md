@@ -10,7 +10,7 @@ All notable changes to the pcore editor extension are documented in this file. T
 - `.pcore2` files open as JSON in the normal VS Code text editor instead of a custom editor with its own embedded
   editor. Undo/redo, the modified state, hot exit, revert, reloading after external changes, settings, themes and other
   extensions now work as for any text file.
-- Uses `@preventicus/pcore` 2.1.0. Files are validated by the rules of the pcore specification when they are opened and
+- Uses `@preventicus/pcore` 2.2.0 (pcore version 2.1.0). Files are validated by the rules of the pcore specification when they are opened and
   saved, including a check that 64-bit integers are safe JavaScript integers.
 - Compressed JSON is now the protobuf JSON format of the pcore message: 64-bit integers appear as strings, enum values
   as names, and fields with default values are left out. Compressed JSON written by version 1.0.0 (with `oneofKind`

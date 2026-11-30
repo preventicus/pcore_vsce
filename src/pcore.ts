@@ -1,4 +1,4 @@
-import { Converter, DataForm, DataPb, Inspector, PcoreFile } from "@preventicus/pcore"
+import { Converter, DataForm, DataPb, PcoreFile } from "@preventicus/pcore"
 import * as vscode from "vscode"
 
 /**
@@ -32,18 +32,10 @@ export function messageOf(error: unknown): string {
  * @throws {Error} If the content cannot be decoded or, with validation, is not valid pcore data
  */
 export function decodePcore2(binary: Uint8Array, validate: boolean): DataPb {
-  // PcoreFile.decode is private, but it is the only decoder of the library that rejects 64-bit integers outside
-  // the safe integer range; the public readPcoreBinary only reads from a local path. The element access keeps the
-  // call type-checked, so a library version without it fails the build.
-  const decode = PcoreFile["decode"]
-  if (typeof decode !== "function") {
-    throw new Error("This version of @preventicus/pcore has no PcoreFile.decode.")
-  }
-  const dataPb = decode.call(PcoreFile, binary) as DataPb
-  if (validate) {
-    Inspector.validateCompressed(dataPb)
-  }
-  return dataPb
+  // Not DataPb.fromBinary: decodePcoreBinary also rejects 64-bit integers outside the safe integer range, which
+  // DataPb.fromBinary may silently turn into wrong values. The bytes come from VS Code's file system API, which also
+  // reads remote files, so readPcoreBinary (local path only) does not fit.
+  return PcoreFile.decodePcoreBinary(binary, { validate })
 }
 
 /**

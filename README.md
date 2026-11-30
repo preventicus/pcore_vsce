@@ -94,8 +94,8 @@ A previously installed version of this extension is replaced. Requires VS Code 1
   that are opened through an extension's file system.
 - When saving fails, VS Code wraps the reason in a long message of the form
   `Failed to save '<name>': Unable to write file '<uri>' (Error: <reason>)`. The format cannot be changed.
-- Saving a file sets `metadata.pcoreVersion` to the version of the library, currently 2.1.0, also for files written
-  with an older version.
+- Saving a file sets `metadata.pcoreVersion` to the pcore version that the library implements, currently 2.1.0, also
+  for files written with an older version.
 - Only `.pcore2` (pcore generation 2) is supported. Old `.pcore` files cannot be opened.
 
 ## Versioning
@@ -103,7 +103,7 @@ A previously installed version of this extension is replaced. Requires VS Code 1
 The major version follows the pcore generation, like the `@preventicus/pcore` library: 2.x.x handles `.pcore2` files.
 Minor and patch versions count independently of the library.
 
-Version 2.0.0 contains `@preventicus/pcore` 2.1.0.
+Version 2.0.0 contains `@preventicus/pcore` 2.2.0, which implements pcore version 2.1.0.
 
 ## Development
 

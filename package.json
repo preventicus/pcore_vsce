@@ -163,6 +163,6 @@
     "typescript-eslint": "^8.34.1"
   },
   "dependencies": {
-    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.1.0"
+    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.2.0"
   }
 }
