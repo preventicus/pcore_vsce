@@ -3,7 +3,7 @@
 All notable changes to the pcore editor extension are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/). The major version follows the pcore generation, see the README.
 
-## [2.0.0] - unreleased
+## [2.0.0] - 2026-11-30
 
 ### Changed
 
