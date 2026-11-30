@@ -23,7 +23,8 @@ npx vscode-test --grep "toggles"      # run tests whose name matches (after `npm
 - Debugging: F5 in VS Code uses `.vscode/launch.json` (Extension Development Host); the default build task runs `npm run compile`.
 - Tests are Mocha suites in `src/test/**/*.test.ts`, compiled by `tsc` to `out/test/` and run inside a downloaded VS Code instance (`.vscode-test.mjs`, download cached in `.vscode-test/`). They use the binary fixtures in `src/test/fixtures/` (valid, decodable but invalid, truncated). VS Code cannot start inside the Bash sandbox (mach port errors), run `npx vscode-test` outside it.
 - `vsce` is not a devDependency; build the `.vsix` with `npx @vscode/vsce package`.
-- `npm install` in the sandbox: the default npm cache is not writable, pass `--cache "$TMPDIR/npm-cache"`. Fetching pcore_ts needs SSH access to github.com.
+- `npm install` in the sandbox: the default npm cache is not writable, pass `--cache "$TMPDIR/npm-cache"`. Fetching pcore_ts needs access to github.com; the lockfile names an SSH URL, but npm tries HTTPS first and pcore_ts is public, so no SSH key is needed.
+- CI: `.github/workflows/checks.yml` (GitHub Actions, Node.js 24, Ubuntu) runs on every pull request and on pushes to `main`: `npm ci`, `check-types`, `lint`, `npm test` under `xvfb-run`, `vsce package` into a temporary file, and a check that the repository root holds exactly `preventicus-<version>.vsix` of the version in `package.json`. Keep it in sync when these commands or the release convention change. `.github/**` is in `.vscodeignore`.
 
 ## Code style
 

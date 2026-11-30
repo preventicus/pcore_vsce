@@ -1,0 +1,61 @@
+name: Checks
+
+# Runs the checks of CLAUDE.md on every pull request and on pushes to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token: the checks only read files. Pull requests from forks run with
+# their own code, so the workflow must not get write access or secrets.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request makes an older run obsolete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          # @preventicus/pcore requires Node.js 24 (engines in its package.json)
+          node-version: 24
+          cache: npm
+
+      # @preventicus/pcore comes from a release tag of the public pcore_ts repository. The lockfile names an SSH URL,
+      # but npm tries HTTPS first for GitHub, so no SSH key is needed. The library is compiled by its script prepare.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run check-types
+
+      - name: Lint
+        run: npm run lint
+
+      # vscode-test downloads the current stable VS Code and starts it, which needs a display on Linux.
+      # The download is not cached on purpose, so that the tests always run against the current version.
+      - name: Tests
+        run: xvfb-run -a npm test
+
+      # builds the production bundle and the .vsix like a release, without changing the committed one;
+      # vsce is not a devDependency (see CLAUDE.md) and package.json has no repository field
+      - name: Package
+        run: npx --yes @vscode/vsce package --allow-missing-repository --out "$RUNNER_TEMP/preventicus.vsix"
+
+      # the .vsix of the current release is committed in the repository root
+      - name: Committed .vsix matches the version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test -f "preventicus-$version.vsix" || { echo "::error::preventicus-$version.vsix is missing in the repository root"; exit 1; }
+          others=$(ls preventicus-*.vsix | grep -vx "preventicus-$version.vsix" || true)
+          test -z "$others" || { echo "::error::Old .vsix files in the repository root: $others"; exit 1; }
