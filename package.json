@@ -1,7 +1,8 @@
 {
-  "name": "preventicus",
-  "displayName": "pcoreEditor",
-  "description": "A editor to open, manipulate and save pcore files",
+  "name": "pcore-editor",
+  "displayName": "pcore Editor",
+  "publisher": "preventicus",
+  "description": "An editor to open, edit and save .pcore2 sensor data files as JSON",
   "icon": "media/icon.png",
   "version": "2.0.0",
   "engines": {

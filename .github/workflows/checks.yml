@@ -50,12 +50,12 @@ jobs:
       # builds the production bundle and the .vsix like a release, without changing the committed one;
       # vsce is not a devDependency (see CLAUDE.md) and package.json has no repository field
       - name: Package
-        run: npx --yes @vscode/vsce package --allow-missing-repository --out "$RUNNER_TEMP/preventicus.vsix"
+        run: npx --yes @vscode/vsce package --allow-missing-repository --out "$RUNNER_TEMP/extension.vsix"
 
-      # the .vsix of the current release is committed in the repository root
+      # the .vsix of the current release is committed in the repository root, named like vsce names it
       - name: Committed .vsix matches the version
         run: |
-          version=$(node -p "require('./package.json').version")
-          test -f "preventicus-$version.vsix" || { echo "::error::preventicus-$version.vsix is missing in the repository root"; exit 1; }
-          others=$(ls preventicus-*.vsix | grep -vx "preventicus-$version.vsix" || true)
-          test -z "$others" || { echo "::error::Old .vsix files in the repository root: $others"; exit 1; }
+          expected=$(node -p "const p = require('./package.json'); p.name + '-' + p.version + '.vsix'")
+          test -f "$expected" || { echo "::error::$expected is missing in the repository root"; exit 1; }
+          others=$(ls *.vsix | grep -vx "$expected" || true)
+          test -z "$others" || { echo "::error::Other .vsix files in the repository root: $others"; exit 1; }
