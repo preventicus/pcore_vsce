@@ -19,6 +19,8 @@ All notable changes to the pcore editor extension are documented in this file. T
 - Times are shown in the time zone of the recording (`metadata.timezoneOffsetMin`) instead of the time zone of the
   computer.
 - `*.pcore.json` files open in the normal text editor and get the pcore features there.
+- The extension ID is now `preventicus.pcore-editor` with the display name "pcore Editor". Version 1.0.0 had no
+  publisher (`undefined_publisher.preventicus`), so it is not replaced and has to be uninstalled.
 
 ### Added
 

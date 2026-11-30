@@ -83,10 +83,11 @@ The extension is not published in the marketplace. The `.vsix` file of the curre
 repository. Install it with **Extensions: Install from VSIX…** in the command palette, or from a terminal:
 
 ```bash
-code --install-extension preventicus-2.0.0.vsix
+code --install-extension pcore-editor-2.0.0.vsix
 ```
 
-A previously installed version of this extension is replaced. Requires VS Code 1.101 or later.
+Requires VS Code 1.101 or later. A previously installed 2.x version is replaced. Version 1.0.0 had no publisher and
+is shown as `undefined_publisher.preventicus`; uninstall it, because it would also open `.pcore2` files.
 
 ## Known limitations
 

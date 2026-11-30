@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A VS Code extension (`preventicus` / "pcoreEditor") that opens binary `.pcore2` sensor-data files as editable JSON, and saves them back to binary. Only `.pcore2` and `.json` are supported; the old `.pcore` extension was dropped on purpose. All encoding, decoding and validation is delegated to the `@preventicus/pcore` library (repo `pcore_ts`, usually checked out next to this one at `../pcore_ts`). It is installed from a git release tag (`github:preventicus/pcore_ts#v2.2.0` in `package.json`), so changing pcore behavior usually means changing that repo, releasing a new tag and bumping it here.
+A VS Code extension (ID `preventicus.pcore-editor`, display name "pcore Editor"; the prefix `pcoreEditor.` of the commands and view types is older and stays) that opens binary `.pcore2` sensor-data files as editable JSON, and saves them back to binary. Only `.pcore2` and `.json` are supported; the old `.pcore` extension was dropped on purpose. All encoding, decoding and validation is delegated to the `@preventicus/pcore` library (repo `pcore_ts`, usually checked out next to this one at `../pcore_ts`). It is installed from a git release tag (`github:preventicus/pcore_ts#v2.2.0` in `package.json`), so changing pcore behavior usually means changing that repo, releasing a new tag and bumping it here.
 
 Versioning: MAJOR follows the Pcore generation (2 = pcore2), like pcore_ts; MINOR/PATCH count independently of the library. The built `.vsix` of the current release is committed at the repo root.
 
@@ -24,7 +24,7 @@ npx vscode-test --grep "toggles"      # run tests whose name matches (after `npm
 - Tests are Mocha suites in `src/test/**/*.test.ts`, compiled by `tsc` to `out/test/` and run inside a downloaded VS Code instance (`.vscode-test.mjs`, download cached in `.vscode-test/`). They use the binary fixtures in `src/test/fixtures/` (valid, decodable but invalid, truncated). VS Code cannot start inside the Bash sandbox (mach port errors), run `npx vscode-test` outside it.
 - `vsce` is not a devDependency; build the `.vsix` with `npx @vscode/vsce package`.
 - `npm install` in the sandbox: the default npm cache is not writable, pass `--cache "$TMPDIR/npm-cache"`. Fetching pcore_ts needs access to github.com; the lockfile names an SSH URL, but npm tries HTTPS first and pcore_ts is public, so no SSH key is needed.
-- CI: `.github/workflows/checks.yml` (GitHub Actions, Node.js 24, Ubuntu) runs on every pull request and on pushes to `main`: `npm ci`, `check-types`, `lint`, `npm test` under `xvfb-run`, `vsce package` into a temporary file, and a check that the repository root holds exactly `preventicus-<version>.vsix` of the version in `package.json`. Keep it in sync when these commands or the release convention change. `.github/**` is in `.vscodeignore`.
+- CI: `.github/workflows/checks.yml` (GitHub Actions, Node.js 24, Ubuntu) runs on every pull request and on pushes to `main`: `npm ci`, `check-types`, `lint`, `npm test` under `xvfb-run`, `vsce package` into a temporary file, and a check that the repository root holds exactly `<name>-<version>.vsix` (`pcore-editor-2.0.0.vsix`) of `package.json`. Keep it in sync when these commands or the release convention change. `.github/**` is in `.vscodeignore`.
 
 ## Code style
 
