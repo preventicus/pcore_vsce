@@ -3,6 +3,18 @@
 All notable changes to the pcore editor extension are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/). The major version follows the pcore generation, see the README.
 
+## [2.0.1] - 2026-12-03
+
+### Changed
+
+- Uses `@preventicus/pcore` 2.3.0, which still implements pcore version 2.1.0.
+- Error messages about invalid data no longer contain values from the file, only the name of the field.
+
+### Fixed
+
+- Enum values that have no name in the library, e.g. an accelerometer type of a newer pcore version, are shown as
+  numbers in decompressed JSON and kept when saving. Before, they were left out, and saving the file failed.
+
 ## [2.0.0] - 2026-11-30
 
 ### Changed
