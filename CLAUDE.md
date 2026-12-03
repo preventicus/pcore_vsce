@@ -30,6 +30,8 @@ npx vscode-test --grep "toggles"      # run tests whose name matches (after `npm
 
 ESLint 9 uses the flat config `eslint.config.mjs`; `.eslintrc.json` is a legacy file that ESLint 9 ignores. Key rules: 2-space indent, **double quotes, no semicolons**, no space before function parens (`async() =>`), `arrow-parens: as-needed`, `eqeqeq`, unused vars must be prefixed with `_`.
 
+Every source file starts with the BSD-3-Clause header comment of pcore_ts (`Created by …`, `Copyright © <year> PREVENTICUS GmbH`, the license text); copy it into new files. `package.json` declares `"license": "BSD-3-Clause"`, the text is in `LICENSE`.
+
 ## Architecture
 
 .pcore2 files are edited in VS Code's normal text editor, not in a custom UI: a file system provider makes every file available as a JSON text document. VS Code therefore handles undo/redo, dirty state, hot exit, revert, external changes, settings, themes and other extensions itself. (Until 2026-11 the extension had a webview with its own Monaco editor; it was replaced because it could not offer those features.)
