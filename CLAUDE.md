@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A VS Code extension (ID `preventicus.pcore-editor`, display name "pcore Editor"; the prefix `pcoreEditor.` of the commands and view types is older and stays) that opens binary `.pcore2` sensor-data files as editable JSON, and saves them back to binary. Only `.pcore2` and `.json` are supported; the old `.pcore` extension was dropped on purpose. All encoding, decoding and validation is delegated to the `@preventicus/pcore` library (repo `pcore_ts`, usually checked out next to this one at `../pcore_ts`). It is installed from a git release tag (`github:preventicus/pcore_ts#v2.2.0` in `package.json`), so changing pcore behavior usually means changing that repo, releasing a new tag and bumping it here.
+A VS Code extension (ID `preventicus.pcore-editor`, display name "pcore Editor"; the prefix `pcoreEditor.` of the commands and view types is older and stays) that opens binary `.pcore2` sensor-data files as editable JSON, and saves them back to binary. Only `.pcore2` and `.json` are supported; the old `.pcore` extension was dropped on purpose. All encoding, decoding and validation is delegated to the `@preventicus/pcore` library (repo `pcore_ts`, usually checked out next to this one at `../pcore_ts`). It is installed from a git release tag (`github:preventicus/pcore_ts#v2.3.0` in `package.json`), so changing pcore behavior usually means changing that repo, releasing a new tag and bumping it here.
 
 Versioning: MAJOR follows the Pcore generation (2 = pcore2), like pcore_ts; MINOR/PATCH count independently of the library. The built `.vsix` of the current release is committed at the repo root.
 
@@ -24,11 +24,13 @@ npx vscode-test --grep "toggles"      # run tests whose name matches (after `npm
 - Tests are Mocha suites in `src/test/**/*.test.ts`, compiled by `tsc` to `out/test/` and run inside a downloaded VS Code instance (`.vscode-test.mjs`, download cached in `.vscode-test/`). They use the binary fixtures in `src/test/fixtures/` (valid, decodable but invalid, truncated). VS Code cannot start inside the Bash sandbox (mach port errors), run `npx vscode-test` outside it.
 - `vsce` is not a devDependency; build the `.vsix` with `npx @vscode/vsce package`.
 - `npm install` in the sandbox: the default npm cache is not writable, pass `--cache "$TMPDIR/npm-cache"`. Fetching pcore_ts needs access to github.com; the lockfile names an SSH URL, but npm tries HTTPS first and pcore_ts is public, so no SSH key is needed.
-- CI: `.github/workflows/checks.yml` (GitHub Actions, Node.js 24, Ubuntu) runs on every pull request and on pushes to `main`: `npm ci`, `check-types`, `lint`, `npm test` under `xvfb-run`, `vsce package` into a temporary file, and a check that the repository root holds exactly `<name>-<version>.vsix` (`pcore-editor-2.0.0.vsix`) of `package.json`. Keep it in sync when these commands or the release convention change. `.github/**` is in `.vscodeignore`.
+- CI: `.github/workflows/checks.yml` (GitHub Actions, Node.js 24, Ubuntu) runs on every pull request and on pushes to `main`: `npm ci`, `check-types`, `lint`, `npm test` under `xvfb-run`, `vsce package` into a temporary file, and a check that the repository root holds exactly `<name>-<version>.vsix` (`pcore-editor-2.0.1.vsix`) of `package.json`. Keep it in sync when these commands or the release convention change. `.github/**` is in `.vscodeignore`.
 
 ## Code style
 
 ESLint 9 uses the flat config `eslint.config.mjs`; `.eslintrc.json` is a legacy file that ESLint 9 ignores. Key rules: 2-space indent, **double quotes, no semicolons**, no space before function parens (`async() =>`), `arrow-parens: as-needed`, `eqeqeq`, unused vars must be prefixed with `_`.
+
+Every source file starts with the BSD-3-Clause header comment of pcore_ts (`Created by …`, `Copyright © <year> PREVENTICUS GmbH`, the license text); copy it into new files. `package.json` declares `"license": "BSD-3-Clause"`, the text is in `LICENSE`.
 
 ## Architecture
 
@@ -46,7 +48,7 @@ ESLint 9 uses the flat config `eslint.config.mjs`; `.eslintrc.json` is a legacy 
 - `pcore.ts`: the calls into `@preventicus/pcore`. .pcore2 bytes are decoded with `PcoreFile.decodePcoreBinary(bytes, { validate })` (since pcore_ts 2.2.0), never with `DataPb.fromBinary`, which does not reject 64-bit integers outside the safe range and may silently turn them into wrong values; `readPcoreBinary` only takes a local path. Compressed vs. decompressed JSON is recognized like the library does, by the `compressedTimestampsContainer` key.
 - `extension.ts` also registers an empty tree data provider for the `pcoreExplorer` view: without one, VS Code shows "no data provider" instead of the welcome content with the open button.
 
-pcore_ts 2.2.0 facts that matter here (2.2.0 only added `decodePcoreBinary` to 2.1.0): every `Converter` call validates and throws `InvalidDataException` / `WrongValueException` (catch them, use `error.message`; class names are mangled in the minified production bundle). `convertFromJson` accepts both forms. `DataForm.Compressed` is protobuf JSON, so compressed JSON written by 2.0.0 (with `oneofKind`) can no longer be read. Saving sets `metadata.pcoreVersion` to the implemented spec version 2.1.0 (`.pcore-version` of pcore_ts), not to the library version.
+pcore_ts 2.3.0 facts that matter here (2.2.0 added `decodePcoreBinary`; 2.3.0 added the optional `maxSizeInBytes` of `decodePcoreBinary` and `convertFromJson`, which the extension does not set, writes enum values without name as numbers in decompressed JSON and keeps data values out of exception messages; its atomic file writes do not apply here, since the extension writes through VS Code's file system API): every `Converter` call validates and throws `InvalidDataException` / `WrongValueException` (catch them, use `error.message`; class names are mangled in the minified production bundle). `convertFromJson` accepts both forms. `DataForm.Compressed` is protobuf JSON, so compressed JSON written by 2.0.0 (with `oneofKind`) can no longer be read. Saving sets `metadata.pcoreVersion` to the implemented spec version 2.1.0 (`.pcore-version` of pcore_ts), not to the library version.
 
 ## Testing the UI
 

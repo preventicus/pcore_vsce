@@ -3,8 +3,13 @@
   "displayName": "pcore Editor",
   "publisher": "preventicus",
   "description": "An editor to open, edit and save .pcore2 sensor data files as JSON",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/preventicus/pcore_vsce.git"
+  },
   "icon": "media/icon.png",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "engines": {
     "vscode": "^1.101.0"
   },
@@ -164,6 +169,6 @@
     "typescript-eslint": "^8.34.1"
   },
   "dependencies": {
-    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.2.0"
+    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.3.0"
   }
 }
