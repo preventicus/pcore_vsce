@@ -3,6 +3,23 @@
 All notable changes to the pcore editor extension are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/). The major version follows the pcore generation, see the README.
 
+## [2.1.0] - 2026-12-07
+
+### Changed
+
+- Uses `@preventicus/pcore` 2.4.0, which implements pcore version 2.3.0.
+- Saving writes the data as the library compresses it (writing rule of pcore 2.3.0). The file gets
+  `metadata.pcoreVersion` 2.3.0 and the new `metadata.minReaderVersion` 2.1.0. A file of an older version must satisfy
+  the current rules to be saved; a file written before the `channel` fields existed may need unique sensor
+  identifications first.
+- A file of a newer pcore version is rejected when it is opened if it needs a newer reader. If its minimum reader
+  version allows reading it, it opens, but cannot be saved.
+- A file that cannot be decoded is reported with a fixed text, without the details of the protobuf decoder.
+
+### Added
+
+- The info panel shows the minimum reader version.
+
 ## [2.0.1] - 2026-12-03
 
 ### Changed

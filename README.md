@@ -28,6 +28,19 @@ errors appear on the first line.
 
 A `.pcore2` file is always saved in the compressed form, whichever form the editor shows.
 
+### pcore versions
+
+A file is saved as the library compresses it, with the versions of the pcore version that the library implements:
+`metadata.pcoreVersion` 2.3.0 and `metadata.minReaderVersion` 2.1.0, so that readers of pcore 2.1 still read it.
+
+- A file of an older pcore version is saved as version 2.3.0 and must satisfy the current rules. A file written before
+  the `channel` fields existed may have to get unique sensor identifications, e.g. different channels, before it can be
+  saved.
+- A file of a newer pcore version whose `minReaderVersion` is 2.3.0 or older opens and can be viewed, but not saved,
+  since the library may not know all of its content. In the decompressed view this is shown as a problem on the first
+  line.
+- A file that needs a newer reader is rejected when it is opened, with the offer to open it without validation.
+
 ### Compressed and decompressed JSON
 
 pcore JSON comes in two forms:
@@ -51,7 +64,7 @@ The **Show pcore info to the side** button in the editor title bar opens a panel
 summary line above the JSON does the same. The panel shows:
 
 - **Overview**: start, end, duration, time zone, number of elements and sections, mean sample rate
-- **Metadata**: pcore version, device name, manufacturer, device ID, firmware version
+- **Metadata**: pcore version, minimum reader version, device name, manufacturer, device ID, firmware version
 - **Sensors**: the type of each sensor (photoplethysmograph with wavelength or color, accelerometer with axis,
   electrocardiogram) and channel, the value type, and the number, minimum, maximum and mean of the values
 - **Sections**: start, end, duration, number of elements, interval and sample rate of each section
@@ -83,7 +96,7 @@ The extension is not published in the marketplace. The `.vsix` file of the curre
 repository. Install it with **Extensions: Install from VSIX…** in the command palette, or from a terminal:
 
 ```bash
-code --install-extension pcore-editor-2.0.1.vsix
+code --install-extension pcore-editor-2.1.0.vsix
 ```
 
 Requires VS Code 1.101 or later. A previously installed 2.x version is replaced. Version 1.0.0 had no publisher and
@@ -95,8 +108,6 @@ is shown as `undefined_publisher.preventicus`; uninstall it, because it would al
   that are opened through an extension's file system.
 - When saving fails, VS Code wraps the reason in a long message of the form
   `Failed to save '<name>': Unable to write file '<uri>' (Error: <reason>)`. The format cannot be changed.
-- Saving a file sets `metadata.pcoreVersion` to the pcore version that the library implements, currently 2.1.0, also
-  for files written with an older version.
 - Only `.pcore2` (pcore generation 2) is supported. Old `.pcore` files cannot be opened.
 
 ## Versioning
@@ -104,7 +115,7 @@ is shown as `undefined_publisher.preventicus`; uninstall it, because it would al
 The major version follows the pcore generation, like the `@preventicus/pcore` library: 2.x.x handles `.pcore2` files.
 Minor and patch versions count independently of the library.
 
-Version 2.0.1 contains `@preventicus/pcore` 2.3.0, which implements pcore version 2.1.0.
+Version 2.1.0 contains `@preventicus/pcore` 2.4.0, which implements pcore version 2.3.0.
 
 ## Development
 
