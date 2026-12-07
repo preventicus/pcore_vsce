@@ -31,9 +31,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
 
-import { Converter, DataPb } from "@preventicus/pcore"
+import { Converter } from "@preventicus/pcore"
 import * as vscode from "vscode"
-import { extensionOf, messageOf, Pcore2View, pcore2ToJson, supportedExtensions } from "./pcore"
+import { encodePcore2, extensionOf, messageOf, Pcore2View, pcore2ToJson, supportedExtensions } from "./pcore"
 
 /** Why the last read of a .pcore2 file failed, see `PcoreFileSystem.readErrorOf`. */
 export type ReadError = {
@@ -161,13 +161,13 @@ export class PcoreFileSystem implements vscode.FileSystemProvider {
     if (ext !== ".pcore2") {
       throw new Error("Only .pcore2 and .json files can be saved.")
     }
-    let dataPb: DataPb
+    let binary: Uint8Array
     try {
-      dataPb = Converter.convertFromJson(new TextDecoder().decode(content))
+      binary = encodePcore2(Converter.convertFromJson(new TextDecoder().decode(content)))
     } catch (error) {
       throw new Error(`Not valid pcore data: ${messageOf(error)}`)
     }
-    await vscode.workspace.fs.writeFile(target, DataPb.toBinary(dataPb))
+    await vscode.workspace.fs.writeFile(target, binary)
   }
 
   delete(uri: vscode.Uri, options: { recursive: boolean }): Thenable<void> {

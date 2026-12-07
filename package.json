@@ -9,7 +9,7 @@
     "url": "https://github.com/preventicus/pcore_vsce.git"
   },
   "icon": "media/icon.png",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "engines": {
     "vscode": "^1.101.0"
   },
@@ -169,6 +169,6 @@
     "typescript-eslint": "^8.34.1"
   },
   "dependencies": {
-    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.3.0"
+    "@preventicus/pcore": "github:preventicus/pcore_ts#v2.4.0"
   }
 }

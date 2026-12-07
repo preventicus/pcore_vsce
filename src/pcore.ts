@@ -72,6 +72,17 @@ export function decodePcore2(binary: Uint8Array, validate: boolean): DataPb {
 }
 
 /**
+ * Encodes pcore data as the content of a .pcore2 file.
+ * @throws {Error} If the data violates a rule for compressing or is of a newer pcore version than the library
+ */
+export function encodePcore2(dataPb: DataPb): Uint8Array {
+  // Not DataPb.toBinary: the writing rule of the pcore specification allows to write only data that the library has
+  // compressed itself. encodePcoreBinary decompresses and compresses the data first, so it gets the versions of the
+  // library, data of an older version must satisfy the current rules, and data of a newer version is rejected.
+  return PcoreFile.encodePcoreBinary(dataPb)
+}
+
+/**
  * How a .pcore2 file is shown in the editor: as decompressed or compressed JSON, or as raw protobuf JSON without
  * validation, which allows to inspect and repair a file that the validation rejects.
  */

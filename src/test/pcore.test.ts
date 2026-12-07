@@ -36,7 +36,7 @@ import * as fs from "fs"
 import * as os from "os"
 import * as path from "path"
 import * as vscode from "vscode"
-import { Converter } from "@preventicus/pcore"
+import { Converter, DataPb, Version } from "@preventicus/pcore"
 import { decodePcore2, isCompressedJson } from "../pcore"
 import { formatDateTime, formatTimezoneOffset } from "../inspectorStats"
 import { computePcoreInfo } from "../pcoreInfo"
@@ -51,6 +51,33 @@ function copyFixture(name: string, targetName = name): vscode.Uri {
   const target = path.join(directory, targetName)
   fs.copyFileSync(path.join(fixtures, name), target)
   return vscode.Uri.file(target)
+}
+
+/**
+ * Writes the valid fixture with other versions into a new temporary directory, as a file of another implementation.
+ * DataPb.toBinary is used on purpose: the editor itself never writes data of another version.
+ */
+function writeWithVersions(targetName: string, pcoreVersion: Version, minReaderVersion: Version): vscode.Uri {
+  const dataPb = decodePcore2(fs.readFileSync(path.join(fixtures, "valid.pcore2")), true)
+  dataPb.metadata = { ...dataPb.metadata!, pcoreVersion, minReaderVersion }
+  const file = copyFixture("valid.pcore2", targetName)
+  fs.writeFileSync(file.fsPath, DataPb.toBinary(dataPb))
+  return file
+}
+
+/** The versions in the metadata of pcore JSON of either form, as "major.minor.patch". */
+function versionsOf(json: string): { pcoreVersion?: string, minReaderVersion?: string } {
+  const metadata = JSON.parse(json).metadata ?? {}
+  const format = (version?: Partial<Version>) => version && `${version.major ?? 0}.${version.minor ?? 0}.${version.patch ?? 0}`
+  return { pcoreVersion: format(metadata.pcoreVersion), minReaderVersion: format(metadata.minReaderVersion) }
+}
+
+/** Parsed pcore JSON without its versions, which saving sets. */
+function withoutVersions(json: string): unknown {
+  const parsed = JSON.parse(json)
+  delete parsed.metadata?.pcoreVersion
+  delete parsed.metadata?.minReaderVersion
+  return parsed
 }
 
 function read(uri: vscode.Uri): Promise<string> {
@@ -140,7 +167,10 @@ suite("pcore file system", () => {
     assert.notStrictEqual(changed, json)
     await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(changed))
     assert.notStrictEqual(fs.readFileSync(file.fsPath).toString("utf8").trimStart()[0], "{", "file is binary")
-    assert.strictEqual(await read(uri), changed)
+    const saved = await read(uri)
+    assert.deepStrictEqual(withoutVersions(saved), withoutVersions(changed))
+    // The fixture has version 2.1.0; saving gives it the versions of the library (writing rule)
+    assert.deepStrictEqual(versionsOf(saved), { pcoreVersion: "2.3.0", minReaderVersion: "2.1.0" })
   })
 
   test("reads a .pcore2 file as compressed JSON and writes it back", async() => {
@@ -148,8 +178,40 @@ suite("pcore file system", () => {
     const uri = PcoreFileSystem.toPcoreUri(file, "compressed")
     const json = await read(uri)
     assert.ok(isCompressedJson(json))
-    const before = fs.readFileSync(file.fsPath)
     await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(json))
+    const saved = await read(uri)
+    assert.deepStrictEqual(versionsOf(saved), { pcoreVersion: "2.3.0", minReaderVersion: "2.1.0" })
+
+    // Data that the library has written is written unchanged
+    const before = fs.readFileSync(file.fsPath)
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(saved))
+    assert.deepStrictEqual(fs.readFileSync(file.fsPath), before)
+  })
+
+  test("rejects a file of a newer pcore version, but opens it without validation", async() => {
+    const fileSystem = new PcoreFileSystem()
+    const file = writeWithVersions("newer.pcore2", { major: 2, minor: 4, patch: 0 }, { major: 2, minor: 4, patch: 0 })
+    await assert.rejects(Promise.resolve(fileSystem.readFile(PcoreFileSystem.toPcoreUri(file))), /newer version/)
+    assert.deepStrictEqual(fileSystem.readErrorOf(file)?.decodable, true)
+
+    const rawUri = PcoreFileSystem.toPcoreUri(file, "raw")
+    const raw = await read(rawUri)
+    const before = fs.readFileSync(file.fsPath)
+    await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(rawUri, new TextEncoder().encode(raw))), /newer version/)
+    assert.deepStrictEqual(fs.readFileSync(file.fsPath), before)
+    fileSystem.dispose()
+  })
+
+  test("shows a file of a newer pcore version that it can read, but does not save it", async() => {
+    // pcore 2.4.0 data that implementations of 2.3.0 read, as its minimum reader version says
+    const file = writeWithVersions("readable.pcore2", { major: 2, minor: 4, patch: 0 }, { major: 2, minor: 3, patch: 0 })
+    const before = fs.readFileSync(file.fsPath)
+    for (const view of ["decompressed", "compressed"] as const) {
+      const uri = PcoreFileSystem.toPcoreUri(file, view)
+      const json = await read(uri)
+      assert.deepStrictEqual(versionsOf(json), { pcoreVersion: "2.4.0", minReaderVersion: "2.3.0" })
+      await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(json))), /newer version/)
+    }
     assert.deepStrictEqual(fs.readFileSync(file.fsPath), before)
   })
 
@@ -209,7 +271,7 @@ suite("pcore file system", () => {
       Converter.convertFromJson(json)
       await vscode.workspace.fs.writeFile(uri.with({ path: "/dir/saved.pcore2" }), new TextEncoder().encode(json))
       assert.ok(memory.files.has("/dir/saved.pcore2"))
-      assert.strictEqual(await read(uri.with({ path: "/dir/saved.pcore2" })), json)
+      assert.deepStrictEqual(withoutVersions(await read(uri.with({ path: "/dir/saved.pcore2" }))), withoutVersions(json))
     } finally {
       registration.dispose()
     }
@@ -292,6 +354,7 @@ suite("pcore info", () => {
     const info = computePcoreInfo(validDataPb())
     assert.strictEqual(info.timezoneOffsetMin, 300)
     assert.strictEqual(info.pcoreVersion, "2.1.0")
+    assert.strictEqual(info.minReaderVersion, undefined, "written before pcore 2.2.0")
     assert.deepStrictEqual(info.device, { name: "deviceName", manufacturer: "deviceManufacturer", id: "A123GBH", firmwareVersion: "1.3.2" })
     assert.strictEqual(info.durationMs, 89)
     assert.deepStrictEqual(info.sections, [

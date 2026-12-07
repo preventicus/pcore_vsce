@@ -67,6 +67,8 @@ export type PcoreInfo = InspectorStats & {
   /** Offset of the recording's local time to UTC in minutes, from the metadata (0 without metadata). */
   timezoneOffsetMin: number
   pcoreVersion?: string
+  /** The oldest pcore version whose implementations read the data (since pcore 2.2.0). */
+  minReaderVersion?: string
   device?: DeviceInfo
   sections: SectionInfo[]
   sensors: SensorInfo[]
@@ -85,6 +87,7 @@ export function computePcoreInfo(dataPb: DataPb): PcoreInfo {
     durationMs: stats.lastTimeStamp - stats.firstTimeStamp,
     timezoneOffsetMin: metadata?.timezoneOffsetMin ?? 0,
     pcoreVersion: formatVersion(metadata?.pcoreVersion),
+    minReaderVersion: formatVersion(metadata?.minReaderVersion),
     device: device && {
       name: device.name,
       manufacturer: device.manufacturer,

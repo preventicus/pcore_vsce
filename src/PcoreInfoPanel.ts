@@ -170,10 +170,11 @@ export function renderInfo(info: PcoreInfo): string {
   ])
 
   const device = info.device
-  const metadata = info.pcoreVersion === undefined && !device
+  const metadata = info.pcoreVersion === undefined && info.minReaderVersion === undefined && !device
     ? message("No metadata.")
     : keyValueTable([
       ["pcore version", info.pcoreVersion ?? "–"],
+      ["Minimum reader version", info.minReaderVersion ?? "–"],
       ["Device name", device?.name || "–"],
       ["Manufacturer", device?.manufacturer || "–"],
       ["Device ID", device?.id || "–"],
